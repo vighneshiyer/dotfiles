@@ -73,6 +73,7 @@ cmd-7 = 'workspace 7'
 cmd-8 = 'workspace 8'
 cmd-9 = 'workspace 9'
 cmd-0 = 'workspace 10'
+cmd-minus = 'workspace 11'
 
 cmd-shift-backtick = 'move-node-to-workspace 0'
 cmd-shift-1 = 'move-node-to-workspace 1'
@@ -85,6 +86,7 @@ cmd-shift-7 = 'move-node-to-workspace 7'
 cmd-shift-8 = 'move-node-to-workspace 8'
 cmd-shift-9 = 'move-node-to-workspace 9'
 cmd-shift-0 = 'move-node-to-workspace 10'
+cmd-shift-minus = 'move-node-to-workspace 11'
 
 cmd-shift-r = 'reload-config'
 
