@@ -4,150 +4,66 @@
 # dependencies = ["rich>=13"]
 # ///
 import argparse
-import os
 import re
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from pathlib import Path
 
-from rich.console import Console, Group
-from rich.live import Live
-from rich.spinner import Spinner
-from rich.table import Table
 from rich.text import Text
 
-console = Console(highlight=False)
-GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+from git_repos import (
+    GIT_ENV,
+    RepoTask,
+    branches,
+    console,
+    discover,
+    git,
+    print_branch,
+    print_repo_header,
+    print_summary,
+    run_live,
+)
 
 
-def git(repo, *args):
-    return subprocess.run(
-        ["git", "-C", str(repo), *args],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        env=GIT_ENV,
-    )
-
-
-@dataclass
-class Fetch:
-    repo: Path
-    last_line: str = ""
-    output: list = field(default_factory=list)
-    returncode: int | None = None
-    spinner: Spinner = field(default_factory=lambda: Spinner("dots", style="yellow"))
-
-    def run(self):
-        try:
-            proc = subprocess.Popen(
-                ["git", "-C", str(self.repo), "fetch", "--all", "--verbose", "--progress"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                env=GIT_ENV,
-            )
-            buf = b""
-            while chunk := proc.stdout.read1(4096):
-                buf += chunk
-                # git redraws progress with \r, so treat it as a line break too
-                *lines, buf = re.split(rb"[\r\n]", buf)
-                for raw in lines:
-                    if line := raw.decode(errors="replace").strip():
-                        self.output.append(line)
-                        self.last_line = line
-            if line := buf.decode(errors="replace").strip():
-                self.output.append(line)
-            self.returncode = proc.wait()
-        except Exception as e:
-            self.output.append(f"error: {e}")
-            self.returncode = -1
-
-    def summary(self):
-        counts = {"updated": 0, "forced": 0, "new branches": 0, "new tags": 0, "pruned": 0}
-        for line in self.output:
-            if "[new branch]" in line:
-                counts["new branches"] += 1
-            elif "[new tag]" in line:
-                counts["new tags"] += 1
-            elif "[deleted]" in line:
-                counts["pruned"] += 1
-            elif "(forced update)" in line:
-                counts["forced"] += 1
-            elif re.match(r"[0-9a-f]+\.\.[0-9a-f]+ ", line):
-                counts["updated"] += 1
-        return ", ".join(f"{n} {label}" for label, n in counts.items() if n) or "up to date"
-
-    def error(self):
-        errors = [l for l in self.output if l.startswith(("fatal:", "error:"))]
-        return (errors or self.output or ["failed"])[-1]
-
-    def row(self):
-        if self.returncode is None:
-            return self.spinner, self.repo.name, Text(self.last_line, style="dim")
-        if self.returncode == 0:
-            return Text("✓", style="green"), self.repo.name, Text(self.summary(), style="dim")
-        return Text("✗", style="red"), self.repo.name, Text(self.error(), style="red")
-
-
-def status_table(fetches):
-    table = Table.grid(padding=(0, 1))
-    table.add_column(width=1)
-    table.add_column(no_wrap=True)
-    table.add_column(no_wrap=True, overflow="ellipsis", ratio=1)
-    for f in fetches:
-        table.add_row(*f.row())
-    return Group(Text(f"Fetching {len(fetches)} repositories...", style="cyan"), table)
-
-
-def fetch_all(repos):
-    fetches = [Fetch(r) for r in repos]
-    with ThreadPoolExecutor(max_workers=min(16, len(fetches))) as pool:
-        futures = [pool.submit(f.run) for f in fetches]
-        with Live(
-            status_table(fetches),
-            console=console,
-            refresh_per_second=12.5,
-            transient=False,
-            vertical_overflow="visible",
-            get_renderable=lambda: status_table(fetches),
-        ):
-            for future in futures:
-                future.result()
-
-
-@dataclass
-class Branch:
-    ref: str
-    name: str
-    upstream: str
-    ahead: int
-    behind: int
-    gone: bool
-
-
-def branches(repo):
-    fmt = "%(refname)%00%(refname:short)%00%(upstream)%00%(upstream:track,nobracket)"
-    result = []
-    for line in git(repo, "for-each-ref", f"--format={fmt}", "refs/heads/").stdout.splitlines():
-        ref, name, upstream, track = line.split("\0")
-        if not upstream:
-            continue
-        ahead = re.search(r"ahead (\d+)", track)
-        behind = re.search(r"behind (\d+)", track)
-        result.append(
-            Branch(
-                ref=ref,
-                name=name,
-                upstream=upstream,
-                ahead=int(ahead.group(1)) if ahead else 0,
-                behind=int(behind.group(1)) if behind else 0,
-                gone=track == "gone",
-            )
+class Fetch(RepoTask):
+    def work(self):
+        proc = subprocess.Popen(
+            ["git", "-C", str(self.repo), "fetch", "--all", "--verbose", "--progress"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=GIT_ENV,
         )
-    return result
+        output, buf = [], b""
+        while chunk := proc.stdout.read1(4096):
+            buf += chunk
+            # git redraws progress with \r, so treat it as a line break too
+            *lines, buf = re.split(rb"[\r\n]", buf)
+            for raw in lines:
+                if line := raw.decode(errors="replace").strip():
+                    output.append(line)
+                    self.progress = line
+        if line := buf.decode(errors="replace").strip():
+            output.append(line)
+        if proc.wait() != 0:
+            errors = [l for l in output if l.startswith(("fatal:", "error:"))]
+            return False, (errors or output or ["fetch failed"])[-1]
+        return True, summarize(output)
+
+
+def summarize(output):
+    counts = {"updated": 0, "forced": 0, "new branches": 0, "new tags": 0, "pruned": 0}
+    for line in output:
+        if "[new branch]" in line:
+            counts["new branches"] += 1
+        elif "[new tag]" in line:
+            counts["new tags"] += 1
+        elif "[deleted]" in line:
+            counts["pruned"] += 1
+        elif "(forced update)" in line:
+            counts["forced"] += 1
+        elif re.match(r"[0-9a-f]+\.\.[0-9a-f]+ ", line):
+            counts["updated"] += 1
+    return ", ".join(f"{n} {label}" for label, n in counts.items() if n) or "up to date"
 
 
 def worktree_branches(repo):
@@ -168,21 +84,6 @@ def fast_forward(repo, branch, worktrees):
     return git(repo, "fetch", "--quiet", ".", f"{branch.upstream}:{branch.ref}")
 
 
-def discover(paths):
-    repos = []
-    for p in paths:
-        path = Path(p).expanduser()
-        if not path.exists():
-            console.print(f"[yellow]Warning:[/] path '{p}' does not exist, skipping...")
-        elif (path / ".git").exists():
-            repos.append(path.resolve())
-        elif path.is_dir():
-            repos.extend(sub.resolve() for sub in sorted(path.iterdir()) if (sub / ".git").exists())
-        else:
-            console.print(f"[yellow]Warning:[/] '{p}' is not a directory, skipping...")
-    return repos
-
-
 def main():
     parser = argparse.ArgumentParser(description="Fetch git repositories and report out-of-date branches")
     parser.add_argument("paths", nargs="+", help="repos, or directories containing repos one level down")
@@ -191,12 +92,11 @@ def main():
 
     repos = discover(args.paths)
     if not repos:
-        console.print("No git repositories found.")
         return 1
 
-    fetch_all(repos)
+    run_live(f"Fetching {len(repos)} repositories...", [Fetch(r) for r in repos])
 
-    any_out_of_date = False
+    out_of_date = 0
     to_pull = []
     for repo in repos:
         tracked = branches(repo)
@@ -207,17 +107,12 @@ def main():
         if not stale and not gone:
             continue
 
-        console.print(f"\n[bold]{repo.name}[/]  [dim]{repo}[/]")
+        print_repo_header(repo)
         for b in stale:
-            any_out_of_date = True
-            if b.ahead and b.behind:
-                console.print(f"  [magenta]{b.name} (diverged: {b.ahead} ahead, {b.behind} behind)[/]")
-            elif b.behind:
-                console.print(f"  [red]{b.name} (behind by {b.behind} commits)[/]")
-            else:
-                console.print(f"  [yellow]{b.name} (ahead by {b.ahead} commits)[/]")
+            print_branch(b.name, b.ahead, b.behind)
         if gone:
             console.print(f"  [dim]{len(gone)} branches whose upstream was deleted (git branch -vv | grep gone)[/]")
+        out_of_date += bool(stale)
 
     if to_pull:
         console.print("\n[cyan]Fast-forwarding branches that are behind...[/]")
@@ -227,13 +122,12 @@ def main():
                 worktrees[repo] = worktree_branches(repo)
             result = fast_forward(repo, branch, worktrees[repo])
             if result.returncode == 0:
-                console.print(f"  {repo.name}/{branch.name} [green]✓[/]")
+                console.print(f"  [green]✓[/] {repo.name}/{branch.name}")
             else:
                 reason = (result.stderr.strip().splitlines() or ["failed"])[-1]
-                console.print(f"  {repo.name}/{branch.name} [red]✗[/]", Text(reason, style="red"))
+                console.print(f"  [red]✗[/] {repo.name}/{branch.name}", Text(reason, style="red"))
 
-    if not any_out_of_date:
-        console.print("\n[green]All repositories are synced.[/]")
+    print_summary(out_of_date, "with out-of-date branches", "All repositories are synced.")
     return 0
 
 
