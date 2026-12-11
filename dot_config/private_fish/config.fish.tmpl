@@ -114,10 +114,6 @@ abbr -a cpr rsync -ah --progress
 abbr -a rsync_remote rsync -chavzP --stats user@remote:~/path
 abbr -a yt-audio "yt-dlp -f \"bestaudio\" -o \"%(title)s.%(ext)s\" --user-agent \"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)\""
 abbr -a yt-video "yt-dlp -f \"bestvideo+bestaudio\" -o \"%(title)s.%(ext)s\" --user-agent \"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)\""
-function borgstatus
-    echo (/usr/bin/ls -lt *.log | head -n 1 | rev | cut -d ' ' -f 1 | rev)
-    grep 'status, ' (/usr/bin/ls -lt *.log | head -n 1 | rev | cut -d ' ' -f 1 | rev)
-end
 
 function fix_perms
     find . -type f -exec chmod 644 '{}' \;
@@ -151,7 +147,6 @@ abbr -a jupyter-tunnel "ssh -N -f -L localhost:8888:localhost:8888 a10"
 
 # Internet utilities
 alias myip 'curl ipinfo.io/ip'
-alias speedtest 'curl -s  https://raw.githubusercontent.com/sivel/speedtest-cli/master/speedtest.py | python -'
 
 {{- if eq .chezmoi.fqdnHostname "vighnesh-t480" }}
 ## t480 specific things
@@ -320,16 +315,6 @@ function unmount_remote -a dir
     end
 end
 
-alias mount_bwrc 'mount_remote bwrc rdsl6 /tools/C/vighneshiyer/'
-alias unmount_bwrc 'unmount_remote bwrc'
-alias bwrc_tunnel 'sshuttle --remote=vighnesh.iyer@bwrcrdsl-6.eecs.berkeley.edu 0.0.0.0/0 -x 128.32.63.39 -vvv'
-
-alias mount_a 'mount_remote a a16 /scratch/vighneshiyer'
-alias unmount_a 'unmount_remote a'
-
-alias mount_eda 'mount_remote eda eda-1 /scratch/cs199-ban'
-alias unmount_eda 'unmount_remote eda'
-
 # https://www.reddit.com/r/linux/comments/72mfv8/psa_for_firefox_users_set_moz_use_xinput21_to/
 # Enable firefox smooth scrolling with trackpad and trackpoint
 set -gx MOZ_USE_XINPUT2 1
@@ -347,117 +332,6 @@ end
 
 alias push 'git add . && git commit -m "update" && git push'
 starship init fish | source
-{{- end }}
-
-{{- if regexMatch "(a\\d+$)|(as\\d+$)|(firesim\\d+$)|(amd\\d+$)" .chezmoi.fqdnHostname }}
-# Millennium machines specific things
-
-# set -gx SYNOPSYS_ROOT /ecad/tools/synopsys
-# set -gx VCS_HOME $SYNOPSYS_ROOT/vcs/S-2021.09-SP1-1
-# set -gx VCS_HOME $SYNOPSYS_ROOT/vcs/P-2019.06-SP1
-# set -gx SNPSLMD_LICENSE_FILE 1709@flex-lic.millennium.berkeley.edu:1701@bwrcflex-1.eecs.berkeley.edu:1701@bwrcflex-2.eecs.berkeley.edu
-# export MGLS_LICENSE_FILE=1717@bwrcflex-1.eecs.berkeley.edu:1717@bwrcflex-2.eecs.berkeley.edu
-# export LM_PROJECT=bwrc_users
-# set -gx VERDI_HOME $SYNOPSYS_ROOT/verdi/P-2019.06-SP2-2
-
-set -gx RUSTUP_HOME /scratch/vighneshiyer/rustup
-set -gx CARGO_HOME /scratch/vighneshiyer/cargo
-set -gx PYENV_ROOT $HOME/.pyenv
-
-set -gx PATH \
-    $HOME/.bin \
-    $HOME/.local/bin \
-    $PYENV_ROOT/bin \
-    /usr/bin \
-    /usr/sbin \
-    /nscratch/vighneshiyer/sysroot/bin \
-    /scratch/vighneshiyer/poetry/bin \
-    /scratch/vighneshiyer/cargo/bin \
-
-eval /scratch/vighneshiyer/miniforge3/bin/conda "shell.fish" "hook" $argv | source
-conda config --set auto_activate_base false
-pyenv init - | source
-
-# This function does all the stuff that the bash version of env.sh + conda activate does
-function chipyard_act
-    conda activate ./.conda-env
-    ulimit -Sn 1048576
-    set -gx RISCV $CONDA_PREFIX/riscv-tools
-    set -gx PATH $PATH $RISCV/bin
-    set -gx LD_LIBRARY_PATH $RISCV/lib $LD_LIBRARY_PATH
-    set -gx JAVA_HOME $CONDA_PREFIX/lib/jvm
-    set -gx JAVA_LD_LIBRARY_PATH $JAVA_HOME/lib/server
-end
-
-bass source /ecad/tools/vlsi.bashrc
-
-# https://github.com/python-poetry/poetry/issues/3365
-set -gx PYTHON_KEYRING_BACKEND "keyring.backends.null.Keyring"
-{{- end }}
-
-{{- if regexMatch "(bwrcrdsl-\\\\d+$)" .chezmoi.hostname }}
-# BWRC login server specific things
-
-## VNC
-function vnc
-    vncserver -geometry 2560x1440 2>&1 | grep ^New | awk '{print \$6;}' | tee .vivnc2 | awk -F: '{print \$1\":\"5900+\$2\" `whoami`@\"\$1}' > .vivnc2
-end
-alias vncnum 'ps -fu `whoami` | grep -i vnc | head -n1 | awk '"'"'{print $9;}'"'"
-alias vnckill "cat ~/.vivnc2 | xargs vncserver -kill"
-alias bwrcvnc 'ssh -L 5901:`ssh vighnesh.iyer@bwrcrdsl-2.eecs.berkeley.edu "cat ~/.vivnc2"`'
-alias bwrctunnel 'sshuttle -vvvv -r cs199-ban@eda-1.eecs.berkeley.edu 0/0 -x eda-1.eecs.berkeley.edu'
-
-## LSF Aliases
-alias noemail "set -gx LSB_JOB_REPORT_MAIL n"
-alias yesemail "set -gx LSB_JOB_REPORT_MAIL y"
-
-# The native fish version of this function doesn't fork off the reverse ssh tunnel properly
-function launch_hw_server
-    echo 'source ~/.bashrc; launch_hw_server &' | bash
-end
-
-function kill_hw_server
-    killall hw_server
-    set who (whoami);
-    printf "
-        source ~/.bashrc
-        killall hw_server
-        ssh -S hw-server-socket -O exit bwrcrdsl-4
-    " | ssh -T $who@dp690-12.eecs.berkeley.edu
-end
-
-# Create a SSH tunnel to local port 5901 from remote port 5901 (which binds to VNC server)
-function vnc_tunnel
-    ssh -S vnc-tunnel-socket -O exit bwrcrdsl-4.eecs.berkeley.edu
-    ssh -f -N -M -S vnc-tunnel-socket -l vighnesh.iyer -L 5903:bwrcrdsl-4.eecs.berkeley.edu:5903 bwrcrdsl-4.eecs.berkeley.edu
-end
-
-function vnc_tunnel_close
-    ssh -S vnc-tunnel-socket -O exit bwrcrdsl-4.eecs.berkeley.edu
-end
-{{- end }}
-
-{{- if eq .chezmoi.fqdnHostname "dost" }}
-set -gx PATH \
-  $HOME/dost-circt/build/bin \
-	$HOME/sysroot/bin \
-	$HOME/.local/bin \
-	$HOME/.cargo/bin \
-	/usr/local/sbin \
-	/usr/local/bin \
-	/usr/sbin \
-	/usr/bin \
-	/sbin \
-	/bin
-starship init fish | source
-function run_on_lpu
-  python3 -c "import groq.api as g; \
-    import groq.runtime.runner as runner; \
-    iop_file = '$argv'; \
-    program = runner.create_tsp_runner(iop_file); \
-    result = program(); \
-    print(result)"
-end
 {{- end }}
 
 {{- if eq .chezmoi.fqdnHostname "Vighneshs-MacBook-Air.local" }}
@@ -539,16 +413,12 @@ if set -q SSH_CLIENT; or set -q SSH_TTY
     end
 end
 
-set -gx AWSHDK (readlink -f $HOME/home/aws-fpga/hdk)
-set -gx AWSSDK (readlink -f $HOME/home/aws-fpga/sdk)
 alias p 'pixi shell'
-alias diff_with_main "git diff main HEAD -- . ':(exclude)gen' ':(exclude)sw/canned-test-data'"
 set -gx AWS_PROFILE Developer-992382479566
+set -gx SDKROOT /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 {{- end }}
 
-{{- if (and (eq .chezmoi.os "linux") (eq .chezmoi.username "ubuntu") (ne .chezmoi.hostname "hermes")) }}
-set -gx AWSHDK (readlink -f $HOME/repos/aws/aws-fpga/hdk)
-set -gx AWSSDK (readlink -f $HOME/repos/aws/aws-fpga/sdk)
+{{- if (and (eq .chezmoi.os "linux") (eq .chezmoi.username "ubuntu")) }}
 set -gx AWS_FPGA_REPO_DIR $HOME/repos/aws/aws-fpga
 set -gx PATH \
   $AWS_FPGA_REPO_DIR/sdk/userspace/utils \
@@ -562,32 +432,4 @@ set -gx PATH \
 starship init fish | source
 eval (pixi completion --shell fish)
 set -gx TERM alacritty
-{{- end }}
-
-{{- if (and (eq .chezmoi.os "linux") (eq .chezmoi.username "ubuntu") (eq .chezmoi.hostname "hermes")) }}
-set -gx PATH \
-  $HOME/.local/bin \
-  /usr/local/bin \
-  /usr/bin \
-  /bin \
-  /usr/sbin \
-  /sbin
-set -gx TERM alacritty
-set -gx COLORTERM truecolor
-starship init fish | source
-{{- end }}
-
-{{- if (eq .chezmoi.username "hermes") }}
-set -gx PATH \
-  $HOME/.local/bin \
-  /usr/local/bin \
-  /usr/bin \
-  /bin \
-  /usr/sbin \
-  /sbin
-set -gx LANG en_US.UTF-8
-set -gx TERM alacritty
-set -gx COLORTERM truecolor
-set -gx XDG_RUNTIME_DIR /run/user/(id -u)
-starship init fish | source
 {{- end }}
