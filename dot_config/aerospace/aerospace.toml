@@ -33,8 +33,8 @@ inner.vertical = 0
 [mode.main.binding]
 cmd-enter = 'exec-and-forget alacritty msg create-window --working-directory "$HOME/home" || alacritty --working-directory "$HOME/home"'
 cmd-shift-enter = 'exec-and-forget alacritty msg create-window --working-directory "$(cat /tmp/whereami)" || alacritty --working-directory "$(cat /tmp/whereami)"'
-cmd-b = 'exec-and-forget firefox --new-window'
-cmd-shift-b = 'exec-and-forget firefox --private-window'
+cmd-b = 'exec-and-forget ~/.config/aerospace/firefox.sh --new-window'
+cmd-shift-b = 'exec-and-forget ~/.config/aerospace/firefox.sh --private-window'
 
 # i3 wraps focus by default
 cmd-h = 'focus --boundaries-action wrap-around-the-workspace left'
