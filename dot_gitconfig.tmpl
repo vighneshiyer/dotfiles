@@ -38,3 +38,7 @@
   colorMoved = default
 [rerere]
   enabled = true
+{{- if eq .chezmoi.fqdnHostname "vighnesh-macbook-pax" }}
+[url "git@github.com:pax-markets/ws-feed.git"]
+	insteadOf = https://github.com/pax-markets/ws-feed.git
+{{- end }}
