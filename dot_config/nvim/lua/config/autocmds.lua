@@ -32,7 +32,7 @@ vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
 })
 
 vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
-	pattern = { "*.sbt", "*.sc" },
+	pattern = "*.sbt",
 	callback = function()
 		vim.bo.filetype = "scala"
 	end,
@@ -67,15 +67,6 @@ vim.api.nvim_create_autocmd("FileType", {
 	pattern = { "python", "rust" },
 	callback = function()
 		vim.b.autoformat = false
-	end,
-})
-
--- Automatically send SIGWINCH signal on VimEnter event
--- This notifies the terminal emulator about window size changes when Vim starts
--- It fixes some minor bugs in i3's windowing
-vim.api.nvim_create_autocmd("VimEnter", {
-	callback = function()
-		vim.fn.system("kill -s SIGWINCH $PPID")
 	end,
 })
 

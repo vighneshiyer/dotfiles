@@ -6,7 +6,7 @@ return {
         "stylua",
         "lua-language-server",
         "marksman",
-        "tinymist",
+        "rust-analyzer",
         "ty",
       },
     },
